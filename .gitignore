@@ -1,0 +1,25 @@
+# python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+
+# jupyter
+.ipynb_checkpoints/
+
+# editores y sistema
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+
+# datos generados (se pueden volver a generar con la semilla)
+data/casos/*
+!data/casos/.gitkeep
+data/gt/*
+!data/gt/.gitkeep
+
+# salidas del programa
+resultados/*
+!resultados/.gitkeep
