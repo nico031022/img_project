@@ -1,5 +1,4 @@
-# tests de mosaico/randomizador.py a
-
+import json
 import os
 
 import numpy as np
@@ -207,3 +206,114 @@ def test_con_imagen_real():
 
     # 1069 // 5 = 213 y 1600 // 6 = 266
     assert mosaico.shape == (5 * 213, 6 * 266, 3)
+
+
+# -----------------
+# parte b
+# -----------------
+
+def test_matriz_gt_ejemplo_a_mano():
+    # 2 x 2 con orden = [2, 0, 3, 1]
+    # celda 0 tiene el parche 2 -> va en (1, 0) -> P_GT[1, 0] = 0
+    # celda 1 tiene el parche 0 -> va en (0, 0) -> P_GT[0, 0] = 1
+    # celda 2 tiene el parche 3 -> va en (1, 1) -> P_GT[1, 1] = 2
+    # celda 3 tiene el parche 1 -> va en (0, 1) -> P_GT[0, 1] = 3
+    matriz_gt = randomizador.calcular_matriz_gt([2, 0, 3, 1], 2, 2)
+    assert np.array_equal(matriz_gt, np.array([[1, 3], [0, 2]]))
+
+
+def test_misma_semilla_mismo_caso():
+    imagen = crear_imagen_prueba(830, 905)
+    caso_1 = randomizador.generar_caso(imagen, 4, 5, 3, 42)
+    caso_2 = randomizador.generar_caso(imagen, 4, 5, 3, 42)
+
+    assert np.array_equal(caso_1["mosaico"], caso_2["mosaico"])
+    assert np.array_equal(caso_1["matriz_gt"], caso_2["matriz_gt"])
+    assert caso_1["ancla"] == caso_2["ancla"]
+
+
+def test_distinta_semilla_distinto_caso():
+    imagen = crear_imagen_prueba(830, 905)
+    caso_1 = randomizador.generar_caso(imagen, 4, 5, 3, 42)
+    caso_2 = randomizador.generar_caso(imagen, 4, 5, 3, 43)
+
+    assert not np.array_equal(caso_1["matriz_gt"], caso_2["matriz_gt"])
+
+
+def test_matriz_gt_es_permutacion():
+    # cada celda de la entrada tiene que aparecer una sola vez en P_GT
+    imagen = crear_imagen_prueba(1200, 1600)
+    caso = randomizador.generar_caso(imagen, 6, 7, 1, 7)
+
+    numeros = sorted(caso["matriz_gt"].flatten().tolist())
+    assert numeros == list(range(6 * 7))
+
+
+def test_gt_permite_reconstruir():
+    # mover cada parche desde la celda que dice P_GT hasta su posicion original
+    # debe dar lo mismo que el mosaico sin desordenar
+    imagen = crear_imagen_prueba(830, 905)
+    num_filas = 4
+    num_columnas = 5
+    interleave = 5
+    caso = randomizador.generar_caso(imagen, num_filas, num_columnas, interleave, 123)
+
+    imagen_recortada, mosaico_ordenado = armar_sin_desordenar(imagen, num_filas, num_columnas, interleave)
+
+    # sacar los parches del mosaico desordenado, quedan en el orden de las celdas de entrada
+    parches_entrada = randomizador.sacar_parches(caso["mosaico"], num_filas, num_columnas, interleave)
+
+    # en la posicion k tiene que ir el parche de la celda P_GT[k]
+    orden_reconstruido = []
+    for fila in range(num_filas):
+        for columna in range(num_columnas):
+            orden_reconstruido.append(caso["matriz_gt"][fila, columna])
+
+    mosaico_reconstruido = randomizador.armar_mosaico(parches_entrada, orden_reconstruido,
+                                                      num_filas, num_columnas, interleave)
+    assert np.array_equal(mosaico_reconstruido, mosaico_ordenado)
+
+
+def test_ancla_coincide_con_gt():
+    # P_GT en la posicion de destino del ancla tiene que ser la celda de origen del ancla
+    imagen = crear_imagen_prueba(830, 905)
+    num_columnas = 5
+
+    for semilla in range(10):
+        caso = randomizador.generar_caso(imagen, 4, num_columnas, 3, semilla)
+        posicion_entrada, posicion_original = caso["ancla"]
+
+        numero_celda = utils.posicion_a_numero(posicion_entrada[0], posicion_entrada[1], num_columnas)
+        assert caso["matriz_gt"][posicion_original[0], posicion_original[1]] == numero_celda
+
+
+def test_guardar_caso(tmp_path):
+    imagen = crear_imagen_prueba(830, 905)
+    caso = randomizador.generar_caso(imagen, 4, 5, 3, 42)
+
+    carpeta_casos = str(tmp_path / "casos")
+    carpeta_gt = str(tmp_path / "gt")
+    randomizador.guardar_caso("prueba", caso, "imagen_prueba.png", carpeta_casos, carpeta_gt)
+
+    # lo que ve el ensamblador: solo filas, columnas y ancla (nada de d ni de P_GT)
+    with open(os.path.join(carpeta_casos, "prueba.json")) as archivo:
+        info_caso = json.load(archivo)
+    assert sorted(info_caso.keys()) == ["ancla", "columnas", "filas"]
+
+    # el ancla guardada parte en 1
+    ancla_esperada = utils.ancla_a_externo(caso["ancla"])
+    assert info_caso["ancla"] == [list(ancla_esperada[0]), list(ancla_esperada[1])]
+
+    # el ground truth va en otra carpeta y tambien parte en 1
+    with open(os.path.join(carpeta_gt, "prueba.json")) as archivo:
+        info_gt = json.load(archivo)
+    assert info_gt["interleave"] == 3
+    matriz_gt_guardada = np.array(info_gt["matriz_gt"])
+    assert np.array_equal(matriz_gt_guardada, caso["matriz_gt"] + 1)
+
+    # el png se lee igual que el mosaico, con las franjas en 0
+    mosaico_leido = utils.leer_imagen(os.path.join(carpeta_casos, "prueba.png"))
+    assert np.array_equal(mosaico_leido, caso["mosaico"])
+
+    # imagen de referencia sin desordenar
+    assert os.path.exists(os.path.join(carpeta_gt, "prueba_ref.png"))

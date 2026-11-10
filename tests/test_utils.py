@@ -42,6 +42,12 @@ def test_ejemplo_del_readme():
     assert numero_externo == numero_interno + 1
 
 
+def test_ancla_ida_y_vuelta():
+    ancla = ((2, 3), (4, 1))
+    ancla_interna = utils.ancla_a_interno(ancla)
+    assert utils.ancla_a_externo(ancla_interna) == ancla
+
+
 def test_matriz_orden_ida_y_vuelta():
     matriz_orden = np.arange(24).reshape(4, 6)
 

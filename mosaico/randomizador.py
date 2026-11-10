@@ -1,6 +1,10 @@
-# randomizador de parches, a:
-# recorte centrado, sacar parches, poner el interleave y armar el mosaico
-# aca no hay nada aleatorio, el orden de los parches se entrega desde afuera
+# randomizador de parches
+# a: recorte centrado, sacar parches, poner el interleave y armar el mosaico
+#    (aca no hay nada aleatorio, el orden de los parches se entrega desde afuera)
+# b: desordenar con una semilla, ground truth, ancla y guardar los archivos
+
+import json
+import os
 
 import numpy as np
 
@@ -124,3 +128,119 @@ def armar_mosaico(lista_parches, orden, num_filas, num_columnas, interleave):
                 columna_inicio:columna_inicio + ancho_parche] = parche
 
     return mosaico
+
+
+# ---------------------
+# parte b
+# ---------------------
+
+def calcular_matriz_gt(orden, num_filas, num_columnas):
+    # P_GT[r_t, c_t] = numero de la celda de entrada donde quedo el parche de (r_t, c_t)
+    # orden[k] dice que parche original quedo en la celda k
+    matriz_gt = np.zeros((num_filas, num_columnas), dtype=int)
+
+    numero_celdas = num_filas * num_columnas
+    for numero_celda in range(numero_celdas):
+        numero_original = int(orden[numero_celda])
+        fila_original, columna_original = utils.numero_a_posicion(numero_original, num_columnas)
+        matriz_gt[fila_original, columna_original] = numero_celda
+
+    return matriz_gt
+
+
+def elegir_ancla(orden, num_filas, num_columnas, generador):
+    # elegir una celda al azar de la entrada (r_s, c_s)
+    # y ver en que posicion de la imagen original va su parche (r_t, c_t)
+    numero_celdas = num_filas * num_columnas
+    numero_celda = int(generador.integers(0, numero_celdas))
+    numero_original = int(orden[numero_celda])
+
+    posicion_entrada = utils.numero_a_posicion(numero_celda, num_columnas)
+    posicion_original = utils.numero_a_posicion(numero_original, num_columnas)
+
+    # queda partiendo en 0, se pasa a 1 recien al guardar
+    return posicion_entrada, posicion_original
+
+
+def generar_caso(imagen, num_filas, num_columnas, interleave, semilla):
+    # hacer todo el randomizador para una imagen
+    # con la misma semilla siempre sale el mismo caso
+    alto_original = imagen.shape[0]
+    ancho_original = imagen.shape[1]
+    alto_celda, ancho_celda, alto_parche, ancho_parche = validar_configuracion(
+        alto_original, ancho_original, num_filas, num_columnas, interleave)
+
+    imagen_recortada = recorte_centrado(imagen, num_filas * alto_celda, num_columnas * ancho_celda)
+    lista_parches = sacar_parches(imagen_recortada, num_filas, num_columnas, interleave)
+
+    # primero desordenar y despues elegir el ancla, siempre en este orden
+    # para que la misma semilla de lo mismo
+    generador = np.random.default_rng(semilla)
+    orden = generador.permutation(num_filas * num_columnas)
+
+    mosaico = armar_mosaico(lista_parches, orden, num_filas, num_columnas, interleave)
+    matriz_gt = calcular_matriz_gt(orden, num_filas, num_columnas)
+    ancla = elegir_ancla(orden, num_filas, num_columnas, generador)
+
+    caso = {
+        "mosaico": mosaico,
+        "imagen_recortada": imagen_recortada,
+        "matriz_gt": matriz_gt,
+        "ancla": ancla,
+        "filas": num_filas,
+        "columnas": num_columnas,
+        "interleave": interleave,
+        "semilla": semilla,
+        "alto_celda": alto_celda,
+        "ancho_celda": ancho_celda,
+        "alto_parche": alto_parche,
+        "ancho_parche": ancho_parche,
+    }
+    return caso
+
+
+def guardar_caso(nombre, caso, nombre_imagen, carpeta_casos="data/casos", carpeta_gt="data/gt"):
+    # lo que puede ver el ensamblador va a carpeta_casos: mosaico, R, C y ancla
+    # el ground truth va aparte a carpeta_gt, el ensamblador nunca lo lee
+    os.makedirs(carpeta_casos, exist_ok=True)
+    os.makedirs(carpeta_gt, exist_ok=True)
+
+    # el mosaico tiene que ir en png, con jpg las franjas dejan de ser exactamente 0
+    ruta_mosaico = os.path.join(carpeta_casos, nombre + ".png")
+    utils.guardar_imagen(ruta_mosaico, caso["mosaico"])
+
+    # ancla con la convencion del enunciado (parte en 1)
+    ancla_externa = utils.ancla_a_externo(caso["ancla"])
+    info_caso = {
+        "filas": caso["filas"],
+        "columnas": caso["columnas"],
+        "ancla": [list(ancla_externa[0]), list(ancla_externa[1])],
+    }
+    ruta_info_caso = os.path.join(carpeta_casos, nombre + ".json")
+    with open(ruta_info_caso, "w") as archivo:
+        json.dump(info_caso, archivo, indent=2)
+
+    # ground truth, tambien partiendo en 1
+    matriz_gt_externa = utils.matriz_orden_a_externo(caso["matriz_gt"])
+    info_gt = {
+        "imagen_original": nombre_imagen,
+        "filas": caso["filas"],
+        "columnas": caso["columnas"],
+        "interleave": caso["interleave"],
+        "semilla": caso["semilla"],
+        "alto_celda": caso["alto_celda"],
+        "ancho_celda": caso["ancho_celda"],
+        "alto_parche": caso["alto_parche"],
+        "ancho_parche": caso["ancho_parche"],
+        "matriz_gt": matriz_gt_externa.tolist(),
+    }
+    ruta_info_gt = os.path.join(carpeta_gt, nombre + ".json")
+    with open(ruta_info_gt, "w") as archivo:
+        json.dump(info_gt, archivo, indent=2)
+
+    # imagen recortada sin desordenar, para comparar despues
+    ruta_referencia = os.path.join(carpeta_gt, nombre + "_ref.png")
+    utils.guardar_imagen(ruta_referencia, caso["imagen_recortada"])
+
+    rutas = [ruta_mosaico, ruta_info_caso, ruta_info_gt, ruta_referencia]
+    return rutas

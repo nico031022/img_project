@@ -82,6 +82,19 @@ def ancla_a_interno(ancla):
     return (fila_origen, columna_origen), (fila_destino, columna_destino)
 
 
+def ancla_a_externo(ancla_interna):
+    # al reves de ancla_a_interno: sumar 1 a todo para guardarla como en el enunciado
+    posicion_origen = ancla_interna[0]
+    posicion_destino = ancla_interna[1]
+
+    fila_origen = posicion_origen[0] + 1
+    columna_origen = posicion_origen[1] + 1
+    fila_destino = posicion_destino[0] + 1
+    columna_destino = posicion_destino[1] + 1
+
+    return (fila_origen, columna_origen), (fila_destino, columna_destino)
+
+
 def matriz_orden_a_externo(matriz_orden):
     # para guardar o mostrar P_hat: los numeros pasan de 0..R*C-1 a 1..R*C
     matriz_externa = np.array(matriz_orden) + 1
