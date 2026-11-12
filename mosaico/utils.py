@@ -105,3 +105,34 @@ def matriz_orden_a_interno(matriz_externa):
     # al reves: de 1..R*C a 0..R*C-1 (por ejemplo al leer el ground truth)
     matriz_orden = np.array(matriz_externa) - 1
     return matriz_orden
+
+
+
+# -----------------------------
+# archivo de resultados (P_hat)
+# -----------------------------
+
+def guardar_resultado(ruta, matriz_estimada, interleave_estimado):
+    # guardar lo que entrega el ensamblador, igual que el ground truth:
+    # un json con la matriz partiendo en 1
+    carpeta = os.path.dirname(ruta)
+    if carpeta != "":
+        os.makedirs(carpeta, exist_ok=True)
+
+    matriz_externa = matriz_orden_a_externo(matriz_estimada)
+    resultado = {
+        "interleave_estimado": int(interleave_estimado),
+        "matriz_estimada": matriz_externa.tolist(),
+    }
+    with open(ruta, "w") as archivo:
+        json.dump(resultado, archivo, indent=2)
+
+
+def leer_resultado(ruta):
+    # leer un archivo de resultados y dejar la matriz partiendo en 0 (como en el codigo)
+    with open(ruta) as archivo:
+        resultado = json.load(archivo)
+
+    matriz_estimada = matriz_orden_a_interno(resultado["matriz_estimada"])
+    interleave_estimado = resultado["interleave_estimado"]
+    return matriz_estimada, interleave_estimado

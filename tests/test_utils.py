@@ -94,3 +94,21 @@ def test_leer_imagen_rechaza_gris(tmp_path):
 
     with pytest.raises(ValueError):
         utils.leer_imagen(ruta)
+
+
+
+def test_guardar_y_leer_resultado(tmp_path):
+    matriz_estimada = np.array([[2, 0], [1, 3]])
+    ruta = str(tmp_path / "resultados" / "prueba.json")
+    utils.guardar_resultado(ruta, matriz_estimada, 3)
+
+    # en el archivo la matriz queda partiendo en 1
+    with open(ruta) as archivo:
+        contenido = json.load(archivo)
+    assert contenido["matriz_estimada"] == [[3, 1], [2, 4]]
+    assert contenido["interleave_estimado"] == 3
+
+    # al leerla vuelve a partir en 0
+    matriz_leida, interleave_leido = utils.leer_resultado(ruta)
+    assert np.array_equal(matriz_leida, matriz_estimada)
+    assert interleave_leido == 3
