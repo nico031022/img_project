@@ -1,6 +1,8 @@
 # tests de mosaico/utils.py
 # se corren desde la carpeta principal de repo con: python -m pytest
 
+import json
+
 import numpy as np
 import pytest
 

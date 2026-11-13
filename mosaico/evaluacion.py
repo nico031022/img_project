@@ -5,6 +5,7 @@
 #   A_pos = parches en su celda correcta / (R*C)
 #   A_adj = adyacencias verdaderas recuperadas / N_adj,   con N_adj = R(C-1) + (R-1)C
 # (en el code las matrices parten en 0)
+# al final esta el diagnostico de compatibilidad, que tambien usa el ground truth
 
 import json
 
@@ -149,3 +150,41 @@ def resumir(lista_resultados):
         "tasa_exito": casos_completos / numero_casos,
     }
     return resumen
+
+
+# ---------------
+# diagnostico de compatibilidad
+# ---------------
+
+def diagnostico_compatibilidad(costo_horizontal, costo_vertical, matriz_gt):
+    # que tan bien un costo reconoce a los vecinos verdaderos
+    # para cada par de vecinos verdaderos (a, b) se ordenan todos los candidatos a ir
+    # a la derecha (o abajo) de a, de menor a mayor costo, y se ve en que lugar quedo b
+    # lugar 1 = el costo eligio al vecino correcto
+    adyacencias = sacar_adyacencias(np.array(matriz_gt))
+
+    lugares = []
+    for direccion, parche_a, parche_b in adyacencias:
+        if direccion == "horizontal":
+            costos = costo_horizontal[parche_a, :]
+        else:
+            costos = costo_vertical[parche_a, :]
+
+        # cuantos candidatos tienen costo menor o igual que el vecino verdadero (contandolo a el)
+        # si hay empate cuenta en contra, porque el costo no supo distinguir
+        costo_verdadero = costos[parche_b]
+        lugar = int(np.sum(costos <= costo_verdadero))
+        lugares.append(lugar)
+
+    veces_primer_lugar = 0
+    for lugar in lugares:
+        if lugar == 1:
+            veces_primer_lugar = veces_primer_lugar + 1
+
+    diagnostico = {
+        "numero_adyacencias": len(lugares),
+        "porcentaje_primer_lugar": 100.0 * veces_primer_lugar / len(lugares),
+        "lugar_promedio": sum(lugares) / len(lugares),
+        "lugares": lugares,
+    }
+    return diagnostico

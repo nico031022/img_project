@@ -115,6 +115,63 @@ def test_resumir():
 
 
 # ----------------
+# diagnostico de compatibilidad
+# ----------------
+
+def crear_costos_ideales(matriz_gt):
+    # costos donde el vecino verdadero siempre cuesta 0 y cualquier otro cuesta 1
+    numero_parches = matriz_gt.size
+    costo_horizontal = np.ones((numero_parches, numero_parches))
+    costo_vertical = np.ones((numero_parches, numero_parches))
+    for i in range(numero_parches):
+        costo_horizontal[i, i] = np.inf
+        costo_vertical[i, i] = np.inf
+
+    for direccion, parche_a, parche_b in evaluacion.sacar_adyacencias(matriz_gt):
+        if direccion == "horizontal":
+            costo_horizontal[parche_a, parche_b] = 0
+        else:
+            costo_vertical[parche_a, parche_b] = 0
+
+    return costo_horizontal, costo_vertical
+
+
+def test_diagnostico_costo_ideal():
+    costo_horizontal, costo_vertical = crear_costos_ideales(MATRIZ_GT)
+    diagnostico = evaluacion.diagnostico_compatibilidad(costo_horizontal, costo_vertical, MATRIZ_GT)
+
+    assert diagnostico["numero_adyacencias"] == 7
+    assert diagnostico["porcentaje_primer_lugar"] == 100.0
+    assert diagnostico["lugar_promedio"] == 1.0
+
+
+def test_diagnostico_un_error():
+    # a la derecha del 0 va el 1, pero ahora el 2 cuesta menos
+    costo_horizontal, costo_vertical = crear_costos_ideales(MATRIZ_GT)
+    costo_horizontal[0, 2] = -1
+    diagnostico = evaluacion.diagnostico_compatibilidad(costo_horizontal, costo_vertical, MATRIZ_GT)
+
+    # de las 7 adyacencias solo 0-1 queda en segundo lugar
+    assert sorted(diagnostico["lugares"]) == [1, 1, 1, 1, 1, 1, 2]
+    assert diagnostico["porcentaje_primer_lugar"] == pytest.approx(100.0 * 6 / 7)
+
+
+def test_diagnostico_empate_cuenta_en_contra():
+    # si todos los candidatos cuestan lo mismo, el costo no distingue nada
+    costo_horizontal = np.ones((6, 6))
+    costo_vertical = np.ones((6, 6))
+    for i in range(6):
+        costo_horizontal[i, i] = np.inf
+        costo_vertical[i, i] = np.inf
+
+    diagnostico = evaluacion.diagnostico_compatibilidad(costo_horizontal, costo_vertical, MATRIZ_GT)
+
+    # hay 5 candidatos empatados, asi que el vecino verdadero queda en el lugar 5
+    assert diagnostico["porcentaje_primer_lugar"] == 0.0
+    assert diagnostico["lugar_promedio"] == 5.0
+
+
+# ----------------
 # de punta a punta
 # ----------------
 

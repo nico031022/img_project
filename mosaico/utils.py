@@ -3,6 +3,7 @@
 # del enunciado (parte en 1) y la del codigo (parte en 0)
 
 import os
+import json
 
 import numpy as np
 import skimage.io
