@@ -34,9 +34,8 @@ def main():
     # nombre defecto: imagen_RxC_dD_sSEMILLA
     nombre_imagen = os.path.basename(argumentos.imagen)
     if argumentos.nombre is None:
-        nombre_sin_extension = os.path.splitext(nombre_imagen)[0]
-        nombre = (nombre_sin_extension + "_" + str(argumentos.filas) + "x" + str(argumentos.columnas)
-                  + "_d" + str(argumentos.interleave) + "_s" + str(argumentos.semilla))
+        nombre = randomizador.nombre_caso(nombre_imagen, argumentos.filas, argumentos.columnas,
+                                         argumentos.interleave, argumentos.semilla)
     else:
         nombre = argumentos.nombre
 

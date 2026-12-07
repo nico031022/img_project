@@ -83,7 +83,7 @@ def porcentaje_ceros(mosaico, filas, columnas):
     return porcentaje
 
 
-def estimar_interleave(mosaico, num_filas, num_columnas):
+def estimar_interleave(mosaico, num_filas, num_columnas, *, candidatos=(0, 1, 3, 5)):
     # probar d = 5, 3 y 1 (en ese orden) y quedarse con el primero
     # que tenga todas sus franjas exactamente en 0
     #
@@ -99,13 +99,13 @@ def estimar_interleave(mosaico, num_filas, num_columnas):
         columnas = posiciones_franjas(ancho_celda, num_columnas, interleave)
         diagnostico[interleave] = porcentaje_ceros(mosaico, filas, columnas)
 
-    interleave_estimado = 0
     for interleave in INTERLEAVES_A_PROBAR:
-        if diagnostico[interleave] == 100.0:
-            interleave_estimado = interleave
-            break
+        if interleave in candidatos and diagnostico[interleave] == 100.0:
+            return interleave, diagnostico
 
-    return interleave_estimado, diagnostico
+    if 0 in candidatos:
+        return 0, diagnostico
+    raise ValueError("Ningún interleave coincide con las franjas y el tamaño permitido de los parches")
 
 
 def extraer_parches(mosaico, num_filas, num_columnas, interleave):

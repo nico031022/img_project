@@ -5,6 +5,7 @@
 
 import json
 import os
+from pathlib import Path
 
 import numpy as np
 
@@ -20,6 +21,12 @@ MIN_FILAS_COLUMNAS = 4
 MAX_FILAS_COLUMNAS = 9
 MIN_TAMANO_PARCHE = 64
 MAX_TAMANO_PARCHE = 512
+
+
+def interleaves_para_celda(alto_celda, ancho_celda):
+    return [d for d in INTERLEAVES_VALIDOS
+            if min(alto_celda, ancho_celda) - d >= MIN_TAMANO_PARCHE
+            and max(alto_celda, ancho_celda) - d <= MAX_TAMANO_PARCHE]
 
 
 def validar_configuracion(alto_original, ancho_original, num_filas, num_columnas, interleave):
@@ -197,6 +204,10 @@ def generar_caso(imagen, num_filas, num_columnas, interleave, semilla):
         "ancho_parche": ancho_parche,
     }
     return caso
+
+
+def nombre_caso(nombre_imagen, filas, columnas, interleave, semilla):
+    return f"{Path(nombre_imagen).stem}_{filas}x{columnas}_d{interleave}_s{semilla}"
 
 
 def guardar_caso(nombre, caso, nombre_imagen, carpeta_casos="data/casos", carpeta_gt="data/gt"):

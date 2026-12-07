@@ -2,9 +2,11 @@
 # para cada par (a, b) se calcula un costo: mientras mas chico, mas probable que b vaya pegado a a
 #   horizontal: b a la derecha de a
 #   vertical:   b abajo de a
-# aca esta el baseline (MSE entre los bordes que se tocan)
+# MSE de referencia y descriptor de bordes suavizados en Lab
 
 import numpy as np
+from skimage.color import rgb2lab
+from skimage.filters import gaussian
 
 
 def costo_baseline(parche_a, parche_b, direccion):
@@ -47,3 +49,25 @@ def calcular_matrices_costo(lista_parches, funcion_costo):
             costo_vertical[i, j] = funcion_costo(lista_parches[i], lista_parches[j], "vertical")
 
     return costo_horizontal, costo_vertical
+
+
+def calcular_matrices_lab(lista_parches, interleave_estimado):
+    """Compara bordes Lab suavizados a lo largo del borde con sigma = d + 1."""
+    bordes_rgb = (
+        [parche[:, -1, :] for parche in lista_parches],
+        [parche[:, 0, :] for parche in lista_parches],
+        [parche[-1, :, :] for parche in lista_parches],
+        [parche[0, :, :] for parche in lista_parches],
+    )
+    # Los ejes son pieza, posición a lo largo del borde y canal Lab.
+    bordes = [gaussian(rgb2lab(np.stack(lado)), sigma=(0, interleave_estimado + 1),
+                       channel_axis=-1, mode="nearest", preserve_range=True)
+              for lado in bordes_rgb]
+    matrices = []
+    for borde_a, borde_b in ((bordes[0], bordes[1]), (bordes[2], bordes[3])):
+        matriz = np.empty((len(lista_parches), len(lista_parches)))
+        for i, borde in enumerate(borde_a):
+            matriz[i] = np.mean(np.abs(borde - borde_b), axis=(1, 2))
+        np.fill_diagonal(matriz, np.inf)
+        matrices.append(matriz)
+    return tuple(matrices)

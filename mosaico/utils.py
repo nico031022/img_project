@@ -113,7 +113,7 @@ def matriz_orden_a_interno(matriz_externa):
 # archivo de resultados (P_hat)
 # -----------------------------
 
-def guardar_resultado(ruta, matriz_estimada, interleave_estimado):
+def guardar_resultado(ruta, matriz_estimada, interleave_estimado, *, diagnosticos=None):
     # guardar lo que entrega el ensamblador, igual que el ground truth:
     # un json con la matriz partiendo en 1
     carpeta = os.path.dirname(ruta)
@@ -125,6 +125,8 @@ def guardar_resultado(ruta, matriz_estimada, interleave_estimado):
         "interleave_estimado": int(interleave_estimado),
         "matriz_estimada": matriz_externa.tolist(),
     }
+    if diagnosticos is not None:
+        resultado["diagnosticos"] = diagnosticos
     with open(ruta, "w") as archivo:
         json.dump(resultado, archivo, indent=2)
 

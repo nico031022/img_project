@@ -106,3 +106,25 @@ def test_baseline_en_imagen_real():
 
     assert diagnostico["numero_adyacencias"] == 6 * 5 + 5 * 6
     assert diagnostico["porcentaje_primer_lugar"] >= 95.0
+
+
+def test_lab_compara_bordes_orientados_y_suaviza_segun_interleave():
+    a = np.zeros((12, 18, 3), dtype=np.uint8)
+    derecha = np.zeros_like(a)
+    abajo = np.zeros_like(a)
+    a[::2, -1] = [255, 200, 100]
+    a[-1, 1::2] = [40, 150, 255]
+    derecha[:, 0] = a[:, -1]
+    abajo[0] = a[-1]
+
+    horizontal, vertical = compatibilidad.calcular_matrices_lab([a, derecha, abajo], 0)
+    horizontal_ancha, _ = compatibilidad.calcular_matrices_lab([a, derecha, abajo], 5)
+
+    assert horizontal[0, 1] == 0
+    assert horizontal[1, 0] == 0
+    assert vertical[0, 2] == 0
+    assert vertical[0, 1] > 0
+    assert horizontal[0, 2] > 0
+    assert horizontal_ancha[0, 2] != horizontal[0, 2]
+    assert np.all(np.isinf(np.diag(horizontal)))
+    assert np.all(np.isinf(np.diag(vertical)))
