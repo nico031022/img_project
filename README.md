@@ -1,250 +1,247 @@
 # Reconstrucción automática de mosaicos de parches
 
-Proyecto semestral del curso IEE2714 Fundamentos de Procesamiento de Imágenes
+Proyecto semestral del curso IEE2714 Fundamentos de Procesamiento de Imágenes.
 
 Integrantes:
-- Nicolas Sanchez
+- Nicolás Sánchez
 - Adrian Godoy
 
 ## Descripción
 
-La entrada es una imagen RGB armada con R x C parches desordenados, separados por franjas
-de ceros de ancho d. El valor de d puede ser 0, 1, 3 o 5 y el programa no lo conoce.
-El programa estima d, saca los parches y los vuelve a ordenar usando un ancla conocida
-(r_s, c_s) -> (r_t, c_t).
+La entrada es una imagen RGB de 8 bits formada por R x C parches desordenados, separados por
+franjas de ceros de ancho d (0, 1, 3 o 5). El programa no conoce d. Lo único que se le entrega
+es la imagen, R, C y un ancla: el parche que está en la celda (r_s, c_s) del mosaico va en la
+celda (r_t, c_t) de la imagen original.
 
-## Estado del proyecto
+Con eso el programa:
 
-- [x] Estructura inicial del repositorio
-- [x] Randomizador de parches con ground truth
-  - [x] Parte a: recorte, parches e interleave
-  - [x] Parte b: permutación, ancla y ground truth
-- [x] Estimación del interleave y extracción de parches
-- [x] Evaluación externa (A_pos, A_adj)
-- [x] Costo baseline de compatibilidad
-- [x] Descriptor y costo de compatibilidad propio en Lab
-- [x] Ensamblador preliminar desde el ancla con el costo baseline
-- [x] Refinamiento por intercambios de pares
-- [x] Interfaz de escritorio para preparar y reconstruir casos de desarrollo
-- [x] Interpolación de franjas para visualización
-- [x] Experimentos reproducibles y figuras de comparación, sensibilidad y tiempos
+1. estima d revisando las filas y columnas donde tendrían que estar las franjas,
+2. saca los parches,
+3. calcula un costo de compatibilidad para cada par de parches, comparando sus bordes en Lab,
+4. arma la imagen partiendo desde el ancla y después prueba intercambios de parches.
+
+El ensamblaje es completamente automático: no hay que ajustar parámetros para cada imagen ni
+elegir nada a mano.
 
 ## Instalación
 
-Se necesita Python 3.11 a 3.14. Instala NumPy, scikit-image y Pillow con `python -m pip install numpy scikit-image pillow`. La interfaz también requiere Tkinter, que se incluye en instalaciones de Python para Windows con Tcl/Tk habilitado.
-
-Para regenerar las figuras de los experimentos, instala Matplotlib con `python -m pip install matplotlib`.
-
-Si la interfaz falla al cargar `init.tcl`, comprueba la instalación de Tcl/Tk con `python -m tkinter`. La ejecución por consola usa únicamente las dependencias de procesamiento de imágenes.
-
-## Estructura del repositorio
+Se necesita Python 3.11 a 3.14. Desde la carpeta principal del repositorio:
 
 ```
-mosaico/            paquete con todo el código del método
-tests/              tests de cada parte
-data/originales/    imágenes originales para generar casos
-data/casos/         mosaicos desordenados (entrada del ensamblador)
-data/gt/            ground truth de cada caso
-resultados/         resultados del ensamblador (P̂ en .json)
-docs/               informe de avance e informe final
+python -m pip install -r requirements.txt
 ```
 
-Las imágenes de `data/originales/` son de Unsplash. Los autores y los links están en
-`data/originales/CREDITOS.md`.
+Esto instala NumPy, scikit-image, Pillow, Matplotlib (solo para las figuras de los
+experimentos) y pytest (solo para los tests).
 
-Los mosaicos de `data/casos/` y el ground truth de `data/gt/` no se suben al repositorio,
-porque se pueden volver a generar con la misma semilla. Tampoco se suben los archivos de
-`resultados/`.
+La interfaz (`interfaz.py`) también necesita Tkinter, que viene con Python en Windows. Si no
+abre, se puede revisar con `python -m tkinter`. Los demás scripts no usan Tkinter.
 
-El ensamblador nunca lee `data/gt/`. El ground truth solo lo usa la rutina de evaluación,
-después de terminar el ensamblado.
-
-## Convención de índices
-
-Hacia afuera (el ancla que se le entrega al programa, la matriz P̂ que se guarda y este
-README) usamos la misma convención del enunciado: filas de 1 a R, columnas de 1 a C,
-y cada parche se identifica con
+Para correr los tests:
 
 ```
-k = (r - 1) * C + c        con k entre 1 y R*C
+python -m pytest
 ```
 
-Dentro del código todo parte en 0, como en numpy:
+Todos los comandos se corren desde la carpeta principal del repositorio.
+
+## Uso del ensamblador
+
+El punto de entrada principal es `ensamblar.py`. Ejemplo mínimo:
 
 ```
-k = r * C + c              con k entre 0 y R*C - 1
+python ensamblar.py mosaico.png --filas 6 --columnas 6 --ancla 4 1 5 3
 ```
 
-El cambio de una convención a la otra se hace solo en `mosaico/utils.py`.
+Ejemplo completo con un caso generado por nosotros (generar, ensamblar, visualizar y evaluar):
 
-La matriz P̂ tiene tamaño R x C. P̂[r_t, c_t] es el número k del parche de la imagen de
-entrada que quedó en la posición (r_t, c_t) de la salida. El ground truth P_GT usa la misma
-definición, así que para evaluar basta comparar P̂ y P_GT elemento a elemento.
-
-Ejemplo con R = 4, C = 6 y ancla (2, 3) -> (4, 1):
-
-- Afuera: el parche de entrada es k = (2 - 1) * 6 + 3 = 9.
-- Adentro: el ancla queda (1, 2) -> (3, 0) y el parche es k = 1 * 6 + 2 = 8.
-
-## Estimación del interleave
-
-El mosaico mide R·alto_celda x C·ancho_celda, así que el tamaño de cada celda se calcula
-directo (alto_celda = H / R, ancho_celda = W / C). Para cada d posible ya sabemos en qué
-filas y columnas tendrían que estar las franjas negras, así que solo revisamos si esas
-filas y columnas son todas exactamente 0 (en los tres canales). Se prueba d = 5, 3 y 1 en
-ese orden, y el primero que tiene el 100 % de sus franjas en 0 es el d estimado. Si ninguno
-cumple, d = 0.
-
-Las franjas de d = 1 están dentro de las de d = 3, y las de d = 3 dentro de las de d = 5,
-así que el d real siempre cumple. Solo nos podríamos equivocar hacia arriba, y para eso la
-imagen tendría que ser negra justo en esas filas y columnas en todos los parches. Las
-líneas o bloques negros de una imagen real aparecen solo en algunos parches, así que no
-alcanzan a engañar al método. Lo probamos con `easter_eggs_black.jpg`, que tiene cerca del
-60 % de sus píxeles exactamente en 0.
-
-Además del d, `estimar_interleave` devuelve como diagnóstico el porcentaje de ceros en las
-franjas de cada candidato, por ejemplo `{5: 83.7, 3: 100.0, 1: 100.0}`. Con el d estimado,
-los parches se sacan con la misma geometría del randomizador. El código está en
-`mosaico/interleave.py`.
-
-## Compatibilidad entre parches
-
-Para cada par de parches (a, b) se calcula un costo: mientras más chico, más probable que b
-vaya pegado a a. Hay dos direcciones: b a la derecha de a (horizontal) y b abajo de a
-(vertical). Con todos los pares se arman dos matrices de N x N (N = R·C):
-`costo_horizontal[i, j]` es el costo de poner j a la derecha de i, y `costo_vertical[i, j]`
-el de poner j abajo de i. La diagonal es infinito, porque un parche no puede ser vecino de sí
-mismo. El ensamblador usa estas dos matrices.
-
-**Baseline.** El primer costo es el MSE entre los dos bordes que quedarían pegados (la última
-columna de a con la primera de b, o la última fila de a con la primera de b). Es la medida más
-simple y se usa como referencia para comparar el costo propio. El código está en
-`mosaico/compatibilidad.py`.
-
-**Costo Lab.** El descriptor convierte los cuatro bordes de cada parche a Lab y aplica un filtro gaussiano a lo largo de cada borde con `σ = d estimado + 1`. El costo es el promedio de las diferencias absolutas entre las muestras y los canales Lab de los dos bordes en contacto. Este es el costo por defecto.
-
-**Diagnóstico.** Para saber qué tan bueno es un costo, `evaluacion.diagnostico_compatibilidad`
-revisa cada par de vecinos verdaderos (a, b) y ve en qué lugar queda b entre todos los
-candidatos para ir junto a a, ordenados de menor a mayor costo. El resultado principal es el
-porcentaje de veces que el vecino verdadero queda en primer lugar. Si hay empates, cuentan en
-contra. Como usa el ground truth, este diagnóstico está del lado de la evaluación.
-
-Con el baseline el vecino verdadero queda primero casi siempre cuando d = 0, pero el
-porcentaje baja a medida que d crece (por ejemplo, con 6 x 6 y semilla 7, `shanghai_street.jpg`
-pasa de 100 % con d = 0 a 67 % con d = 5). Esto pasa porque los píxeles de las franjas se
-botan, y dos vecinos verdaderos quedan con bordes que en la imagen original estaban separados
-por d píxeles. Ese es el problema que tiene que mejorar el costo propio.
-
-## Ensamblaje
-
-El ensamblador coloca el ancla y hace crecer la reconstrucción por las celdas vecinas. Da prioridad a la celda cuyo mejor candidato tiene la mayor ventaja sobre el segundo, según el costo promedio con sus vecinos ya colocados. Después recorre una vez todos los pares de celdas móviles y conserva los intercambios que reducen la suma de costos de las uniones. El ancla permanece fija.
-
-## Uso rápido
-
-Ejecuta `python interfaz.py` para seleccionar una imagen de `data/originales/`, la grilla y la semilla. Al pulsar **Randomizar**, el generador usa la semilla para elegir un interleave válido y propone un ancla. Puedes usarla o elegir otra haciendo clic en una celda de la imagen original recortada. La interfaz resalta la celda correspondiente del mosaico. Pulsa **Reconstruir** para ver el resultado y las métricas del caso. Usa **Vista interpolada** para alternar entre la imagen interpolada y la reconstrucción con franjas. Los archivos se guardan con un sufijo `_aF-C` que identifica la celda de destino del ancla.
-
-Para un mosaico ya desordenado, selecciona la pestaña **Abrir mosaico** y carga su PNG. Indica las filas, las columnas y las coordenadas de origen y destino del ancla (todas desde 1), o usa **Cargar JSON** para llenar los campos. El JSON usa `filas`, `columnas` y `ancla`, por ejemplo `{"filas": 6, "columnas": 6, "ancla": [[4, 1], [5, 3]]}`. Al pulsar **Reconstruir**, el programa estima `d` y guarda ambos PNG y el JSON del resultado en `resultados/mosaicos/`. La grilla resalta la pieza de origen para confirmar las coordenadas antes de ejecutar.
-
-El mismo ensamblador se puede ejecutar por consola sobre casos guardados o sobre un mosaico nuevo. Ejemplo desde la raíz del repositorio:
-
-```sh
+```
 python randomizar.py data/originales/shanghai_street.jpg --filas 6 --columnas 6 --interleave 5 --semilla 7
 python ensamblar.py data/casos/shanghai_street_6x6_d5_s7.png --metadatos data/casos/shanghai_street_6x6_d5_s7.json
 python visualizar.py resultados/shanghai_street_6x6_d5_s7.png
 python evaluar.py resultados/shanghai_street_6x6_d5_s7.json
 ```
 
-Si el ancla se entrega por separado, pasa `--filas R --columnas C --ancla RS CS RT CT` en lugar de `--metadatos`. Todas las coordenadas empiezan en 1. Por defecto se escribe en `resultados/` con el nombre del mosaico. `--salida` permite indicar otra ruta base sin extensión.
+### Entradas obligatorias
 
-Para comparar métodos, usa `--costo mse` y `--sin-intercambios`. Se pueden combinar ambas opciones para repetir la versión inicial del ensamblador.
+- `imagen`: el mosaico, como imagen RGB de 8 bits. Conviene que sea PNG, porque con JPEG las
+  franjas dejan de ser exactamente 0.
+- `--filas R` y `--columnas C`: entre 4 y 9.
+- `--ancla RS CS RT CT`: el parche de la celda (RS, CS) del mosaico va en la celda (RT, CT) de
+  la imagen original. Filas y columnas parten en 1.
+- En vez de las tres opciones anteriores se puede usar `--metadatos <caso>.json`, con el
+  formato `{"filas": 6, "columnas": 6, "ancla": [[4, 1], [5, 3]]}`.
 
-## Entradas y salidas
+El valor de d no se entrega: el programa lo estima solo.
 
-Entrada del ensamblador (lo que deja el randomizador en `data/casos/`):
+### Parámetros opcionales
 
-- el mosaico como imagen RGB de 8 bits (`<nombre>.png`)
-- R, C y el ancla, partiendo en 1 (`<nombre>.json`)
+| Parámetro | Por defecto | Qué hace |
+|---|---|---|
+| `--costo` | `lab` | Costo de compatibilidad: `lab` (el nuestro) o `mse` (referencia, para comparar) |
+| `--sin-intercambios` | no se usa | Se salta el paso de intercambios |
+| `--salida` | `resultados/<nombre del mosaico>` | Ruta base, sin extensión, para los archivos de salida |
 
-El ensamblador guarda `resultados/<nombre>.png` con las dimensiones del mosaico de entrada y `resultados/<nombre>.json` con el orden estimado, el interleave, el ancla, el porcentaje de ceros por candidato y los tiempos en segundos. El JSON también registra el método, el costo total antes y después del refinamiento y el número de intercambios aceptados. `visualizar.py` guarda la vista continua en `resultados/<nombre>_interpolada.png`. La interfaz guarda ambos PNG al reconstruir.
+Con los valores por defecto el programa funciona en cualquier caso válido. Los parámetros
+opcionales son solo para comparar métodos.
+
+### Salidas
+
+En la terminal se muestra el d estimado y dónde quedaron los archivos. Se guardan dos archivos:
+
+- `resultados/<nombre>.png`: la imagen reconstruida, del mismo tamaño que el mosaico de entrada,
+  con las franjas todavía en negro (la vista continua se hace con `visualizar.py`).
+- `resultados/<nombre>.json`:
 
 ```
 {
-  "interleave_estimado": 3,
+  "interleave_estimado": 5,
   "matriz_estimada": [[...], ...],
   "diagnosticos": {...}
 }
 ```
 
-## Scripts
+`matriz_estimada` es P̂, una matriz de R x C. P̂[r_t, c_t] es el número k del parche del
+mosaico de entrada que quedó en la celda (r_t, c_t) de la salida, con k = (r - 1)·C + c
+(parte en 1, como en el enunciado).
 
-Todos los scripts se corren desde la raiz.
+`diagnosticos` guarda el método usado, el ancla, el porcentaje de ceros en las franjas de cada
+d candidato, el costo total antes y después de los intercambios, cuántos intercambios se
+aceptaron y el tiempo de cada paso en segundos.
+
+Si la imagen, R, C o el ancla no sirven, el programa muestra `No se pudo ensamblar: ...` y no
+guarda nada.
+
+## Otros scripts
+
+### visualizar.py
+
+Rellena las franjas negras de una reconstrucción para verla como una imagen continua. Usa
+interpolación lineal en las franjas, bilineal en los cruces y, en el borde externo, repite el
+píxel útil más cercano. La imagen mantiene su tamaño y los píxeles de los parches no cambian.
+Con d = 0 la salida es igual a la entrada. La interpolación es solo para mirar el resultado:
+no se usa para ensamblar ni para evaluar.
+
+```
+python visualizar.py resultados/shanghai_street_6x6_d5_s7.png
+```
+
+Lee el JSON con el mismo nombre (para saber R, C y d) y guarda
+`resultados/<nombre>_interpolada.png`. Con `--resultado` se puede indicar otro JSON y con
+`--salida` otra ruta para el PNG.
 
 ### randomizar.py
 
 Genera un caso de prueba a partir de una imagen: la recorta al centro, la corta en R x C
-parches, pone franjas de ceros de ancho d y desordena los parches con una semilla.
+parches, pone franjas de ceros de ancho d y desordena los parches con una semilla. Con la misma
+imagen, configuración y semilla siempre sale el mismo caso.
 
 ```
 python randomizar.py data/originales/mountain_flowers.jpg --filas 5 --columnas 6 --interleave 3 --semilla 42
 ```
 
 Si la configuración no es válida (d distinto de 0, 1, 3 o 5, R o C fuera de 4 a 9, o parches
-fuera de 64 a 512 px), el script la rechaza y no guarda nada.
-
-Archivos que genera. El nombre por defecto es `imagen_RxC_dD_sSEMILLA` y se puede cambiar
-con `--nombre`:
+fuera de 64 a 512 px), la rechaza y no guarda nada. El nombre por defecto es
+`imagen_RxC_dD_sSEMILLA` y se puede cambiar con `--nombre`. Archivos que genera:
 
 ```
 data/casos/<nombre>.png       mosaico desordenado (entrada del ensamblador)
-data/casos/<nombre>.json      R, C y ancla (partiendo en 1)
-data/gt/<nombre>.json         P_GT (partiendo en 1), d, semilla y tamaños
-data/gt/<nombre>_ref.png      imagen recortada sin desordenar, para comparar
+data/casos/<nombre>.json      R, C y ancla
+data/gt/<nombre>.json         ground truth P_GT, d y semilla
+data/gt/<nombre>_ref.png      imagen recortada sin desordenar
 ```
-
-Con la misma imagen, la misma configuración y la misma semilla siempre sale el mismo caso.
-
-### visualizar.py
-
-Lee el PNG reconstruido y el JSON correspondiente, del que obtiene la grilla y el `d` estimado. La interpolación trabaja canal a canal en RGB. Rellena las franjas internas en forma lineal, usa interpolación bilineal en sus cruces y extiende el píxel útil más cercano en el borde externo. Conserva las dimensiones y los píxeles de cada parche. Para `d = 0`, la vista coincide con la reconstrucción.
-
-```sh
-python visualizar.py resultados/shanghai_street_6x6_d5_s7.png
-```
-
-`--resultado` permite especificar un JSON en otra ubicación y `--salida` permite escoger la ruta del PNG interpolado.
 
 ### evaluar.py
 
-Compara los resultados del ensamblador con el ground truth. Es la única parte del programa
-que lee `data/gt/`, y se usa solo después de ensamblar.
+Compara los resultados del ensamblador con el ground truth, después de ensamblar.
 
 ```
 python evaluar.py resultados/mountain_flowers_5x6_d3_s42.json     # un caso
 python evaluar.py resultados                                       # todos los casos de la carpeta
 ```
 
-Para cada `resultados/<nombre>.json` busca el ground truth en `data/gt/<nombre>.json` (la
-carpeta del ground truth se puede cambiar con `--carpeta_gt`). Por cada caso muestra A_pos,
-A_adj, si el d quedó bien y si P̂ tiene cada parche una sola vez. Al final muestra los
-promedios y la tasa de éxito (casos con A_pos = 1).
-
-Métricas, como en el enunciado:
+Para cada `resultados/<nombre>.json` busca `data/gt/<nombre>.json`, así que el resultado tiene
+que tener el mismo nombre que el caso (la carpeta del ground truth se cambia con
+`--carpeta_gt`). Muestra para cada caso:
 
 - A_pos = parches en su celda correcta / (R·C)
-- A_adj = adyacencias verdaderas recuperadas / N_adj, con N_adj = R(C − 1) + (R − 1)C.
-  Se cuentan solo las adyacencias izquierda → derecha y arriba → abajo. Una adyacencia
-  cuenta aunque el par esté corrido de su posición, siempre que sigan siendo vecinos en la
-  misma dirección.
+- A_adj = adyacencias verdaderas recuperadas / N_adj, con N_adj = R(C - 1) + (R - 1)C. Solo se
+  cuentan las adyacencias izquierda → derecha y arriba → abajo, y una adyacencia cuenta aunque
+  el par esté corrido, siempre que sigan siendo vecinos en la misma dirección.
+- si el d estimado es correcto.
 
-Si P̂ tiene parches repetidos se evalúa igual, pero se marca, porque quiere decir que el
-ensamblador tiene un error.
+Al final muestra los promedios y la tasa de éxito (porcentaje de casos con A_pos = 1).
+
+### interfaz.py
+
+```
+python interfaz.py
+```
+
+Tiene dos pestañas:
+
+- **Generar caso**: se elige una imagen de `data/originales/`, la grilla y la semilla, y se
+  genera un mosaico. El ancla se puede cambiar haciendo clic en una celda de la imagen original.
+  Ese clic solo define el ancla del caso de prueba. Al reconstruir se muestran d, A_pos, A_adj
+  y el tiempo.
+- **Abrir mosaico**: se carga un PNG ya desordenado y se escriben R, C y el ancla (o se cargan
+  desde un JSON como el de `--metadatos`). Esta pestaña no usa ground truth y es la que usamos
+  para la demo. Los resultados quedan en `resultados/mosaicos/`.
+
+En las dos pestañas el ensamblaje es automático, igual que en `ensamblar.py`. Se guardan el PNG
+con franjas, el PNG interpolado y el JSON, y con **Vista interpolada** se cambia entre las dos
+imágenes.
 
 ## Reproducir los experimentos
 
-```sh
+```
 python experimentos.py
 ```
 
-El script cruza las imágenes RGB JPG o PNG de `data/originales` con cuatro grillas (4 × 4, 6 × 6, 9 × 9 y 5 × 8), los cuatro valores de `d` y las semillas 7, 17 y 42. Usa el ensamblador con MSE y Lab, en ambos casos con y sin intercambios. Evalúa el orden con el *ground truth* en memoria después de cada reconstrucción y registra por separado las configuraciones que dejan parches fuera de rango.
+Corre las diez imágenes de `data/originales/` con las grillas 4 x 4, 6 x 6, 9 x 9 y 5 x 8, los
+cuatro valores de d y las semillas 7, 17 y 42. Las configuraciones con parches fuera de 64 a
+512 px se saltan, y quedan 408 casos. Cada caso se ensambla con cuatro variantes: costo MSE o
+Lab, con y sin intercambios. Tarda unos 2 minutos.
 
-En `resultados/experimentos/` se guardan `casos.csv` (un registro por caso y método), `resumen.csv` (resultados globales y por `d`, grilla, imagen y semilla), `omitidos.csv` y `configuracion.json` (parámetros, versiones y ejemplos). Las figuras PNG muestran la comparación global, sensibilidad, tiempos y ejemplos visuales. `--originales` y `--salida` permiten cambiar las carpetas de entrada y salida. El análisis de la ejecución está en [docs/proyecto.md](docs/proyecto.md).
+Todo se guarda en `resultados/experimentos/`:
+
+```
+casos.csv            un registro por caso y variante (A_pos, A_adj, d estimado, tiempos)
+resumen.csv          promedios globales y por d, grilla, imagen y semilla
+omitidos.csv         configuraciones que se saltaron
+configuracion.json   parámetros y versiones usadas
+comparacion.png      comparación global de las cuatro variantes
+sensibilidad.png     resultados según d y según la grilla
+tiempos.png          tiempos del ensamblador
+ejemplos.png         una reconstrucción exacta y un caso de falla
+```
+
+Para probar con cuatro imágenes que no usamos durante el desarrollo (vienen con scikit-image):
+
+```
+python -c "from pathlib import Path; from skimage import data; from mosaico.utils import guardar_imagen; p=Path('resultados/muestras_rgb'); [guardar_imagen(p/(n+'.png'),getattr(data,n)()) for n in ('astronaut','coffee','rocket','hubble_deep_field')]"
+python experimentos.py --originales resultados/muestras_rgb --salida resultados/experimentos_muestras
+```
+
+## Estructura del repositorio
+
+```
+mosaico/            código del método (randomizador, interleave, compatibilidad, ensamblador,
+                    evaluación y visualización)
+tests/              tests de cada parte
+data/originales/    imágenes originales y sus créditos (CREDITOS.md)
+data/casos/         mosaicos desordenados (entrada del ensamblador)
+data/gt/            ground truth de cada caso
+resultados/         salidas del ensamblador y de los experimentos
+docs/               enunciado, informes y notas de los experimentos
+ensamblar.py        punto de entrada principal
+visualizar.py       vista interpolada
+randomizar.py       genera casos de prueba
+evaluar.py          evalúa con el ground truth
+experimentos.py     corre los experimentos y hace las figuras (usa figuras.py)
+interfaz.py         interfaz de escritorio
+```
+
+El ensamblador nunca lee `data/gt/`: el ground truth solo se usa en la evaluación, después de
+ensamblar. Los archivos de `data/casos/`, `data/gt/` y `resultados/` no se suben al repositorio,
+porque se pueden volver a generar con la misma semilla.
