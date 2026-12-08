@@ -113,6 +113,12 @@ def matriz_orden_a_interno(matriz_externa):
 # archivo de resultados (P_hat)
 # -----------------------------
 
+def leer_metadatos_caso(ruta):
+    with open(ruta, encoding="utf-8-sig") as archivo:
+        caso = json.load(archivo)
+    return caso["filas"], caso["columnas"], caso["ancla"]
+
+
 def guardar_resultado(ruta, matriz_estimada, interleave_estimado, *, diagnosticos=None):
     # guardar lo que entrega el ensamblador, igual que el ground truth:
     # un json con la matriz partiendo en 1

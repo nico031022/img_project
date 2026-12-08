@@ -26,12 +26,14 @@ El programa estima d, saca los parches y los vuelve a ordenar usando un ancla co
 - [x] Ensamblador preliminar desde el ancla con el costo baseline
 - [x] Refinamiento por intercambios de pares
 - [x] Interfaz de escritorio para preparar y reconstruir casos de desarrollo
-- [ ] Interpolación de franjas para visualización
-- [x] Comparación inicial de MSE, Lab e intercambios
+- [x] Interpolación de franjas para visualización
+- [x] Experimentos reproducibles y figuras de comparación, sensibilidad y tiempos
 
 ## Instalación
 
 Se necesita Python 3.11 a 3.14. Instala NumPy, scikit-image y Pillow con `python -m pip install numpy scikit-image pillow`. La interfaz también requiere Tkinter, que se incluye en instalaciones de Python para Windows con Tcl/Tk habilitado.
+
+Para regenerar las figuras de los experimentos, instala Matplotlib con `python -m pip install matplotlib`.
 
 Si la interfaz falla al cargar `init.tcl`, comprueba la instalación de Tcl/Tk con `python -m tkinter`. La ejecución por consola usa únicamente las dependencias de procesamiento de imágenes.
 
@@ -139,13 +141,16 @@ El ensamblador coloca el ancla y hace crecer la reconstrucción por las celdas v
 
 ## Uso rápido
 
-Ejecuta `python interfaz.py` para seleccionar una imagen de `data/originales/`, la grilla y la semilla. Al pulsar **Randomizar**, el generador usa la semilla para elegir un interleave válido y propone un ancla. Puedes usarla o elegir otra haciendo clic en una celda de la imagen original recortada. La interfaz resalta la celda correspondiente del mosaico. Pulsa **Reconstruir** para ver el resultado y las métricas del caso. Los archivos se guardan con un sufijo `_aF-C` que identifica la celda de destino del ancla.
+Ejecuta `python interfaz.py` para seleccionar una imagen de `data/originales/`, la grilla y la semilla. Al pulsar **Randomizar**, el generador usa la semilla para elegir un interleave válido y propone un ancla. Puedes usarla o elegir otra haciendo clic en una celda de la imagen original recortada. La interfaz resalta la celda correspondiente del mosaico. Pulsa **Reconstruir** para ver el resultado y las métricas del caso. Usa **Vista interpolada** para alternar entre la imagen interpolada y la reconstrucción con franjas. Los archivos se guardan con un sufijo `_aF-C` que identifica la celda de destino del ancla.
+
+Para un mosaico ya desordenado, selecciona la pestaña **Abrir mosaico** y carga su PNG. Indica las filas, las columnas y las coordenadas de origen y destino del ancla (todas desde 1), o usa **Cargar JSON** para llenar los campos. El JSON usa `filas`, `columnas` y `ancla`, por ejemplo `{"filas": 6, "columnas": 6, "ancla": [[4, 1], [5, 3]]}`. Al pulsar **Reconstruir**, el programa estima `d` y guarda ambos PNG y el JSON del resultado en `resultados/mosaicos/`. La grilla resalta la pieza de origen para confirmar las coordenadas antes de ejecutar.
 
 El mismo ensamblador se puede ejecutar por consola sobre casos guardados o sobre un mosaico nuevo. Ejemplo desde la raíz del repositorio:
 
 ```sh
 python randomizar.py data/originales/shanghai_street.jpg --filas 6 --columnas 6 --interleave 5 --semilla 7
 python ensamblar.py data/casos/shanghai_street_6x6_d5_s7.png --metadatos data/casos/shanghai_street_6x6_d5_s7.json
+python visualizar.py resultados/shanghai_street_6x6_d5_s7.png
 python evaluar.py resultados/shanghai_street_6x6_d5_s7.json
 ```
 
@@ -160,7 +165,7 @@ Entrada del ensamblador (lo que deja el randomizador en `data/casos/`):
 - el mosaico como imagen RGB de 8 bits (`<nombre>.png`)
 - R, C y el ancla, partiendo en 1 (`<nombre>.json`)
 
-El ensamblador guarda `resultados/<nombre>.png` con las dimensiones del mosaico de entrada y `resultados/<nombre>.json` con el orden estimado, el interleave, el ancla, el porcentaje de ceros por candidato y los tiempos en segundos. El JSON también registra el método, el costo total antes y después del refinamiento y el número de intercambios aceptados. El PNG conserva las franjas negras hasta que se implemente la interpolación.
+El ensamblador guarda `resultados/<nombre>.png` con las dimensiones del mosaico de entrada y `resultados/<nombre>.json` con el orden estimado, el interleave, el ancla, el porcentaje de ceros por candidato y los tiempos en segundos. El JSON también registra el método, el costo total antes y después del refinamiento y el número de intercambios aceptados. `visualizar.py` guarda la vista continua en `resultados/<nombre>_interpolada.png`. La interfaz guarda ambos PNG al reconstruir.
 
 ```
 {
@@ -198,6 +203,16 @@ data/gt/<nombre>_ref.png      imagen recortada sin desordenar, para comparar
 
 Con la misma imagen, la misma configuración y la misma semilla siempre sale el mismo caso.
 
+### visualizar.py
+
+Lee el PNG reconstruido y el JSON correspondiente, del que obtiene la grilla y el `d` estimado. La interpolación trabaja canal a canal en RGB. Rellena las franjas internas en forma lineal, usa interpolación bilineal en sus cruces y extiende el píxel útil más cercano en el borde externo. Conserva las dimensiones y los píxeles de cada parche. Para `d = 0`, la vista coincide con la reconstrucción.
+
+```sh
+python visualizar.py resultados/shanghai_street_6x6_d5_s7.png
+```
+
+`--resultado` permite especificar un JSON en otra ubicación y `--salida` permite escoger la ruta del PNG interpolado.
+
 ### evaluar.py
 
 Compara los resultados del ensamblador con el ground truth. Es la única parte del programa
@@ -226,4 +241,10 @@ ensamblador tiene un error.
 
 ## Reproducir los experimentos
 
-(pendiente)
+```sh
+python experimentos.py
+```
+
+El script cruza las imágenes RGB JPG o PNG de `data/originales` con cuatro grillas (4 × 4, 6 × 6, 9 × 9 y 5 × 8), los cuatro valores de `d` y las semillas 7, 17 y 42. Usa el ensamblador con MSE y Lab, en ambos casos con y sin intercambios. Evalúa el orden con el *ground truth* en memoria después de cada reconstrucción y registra por separado las configuraciones que dejan parches fuera de rango.
+
+En `resultados/experimentos/` se guardan `casos.csv` (un registro por caso y método), `resumen.csv` (resultados globales y por `d`, grilla, imagen y semilla), `omitidos.csv` y `configuracion.json` (parámetros, versiones y ejemplos). Las figuras PNG muestran la comparación global, sensibilidad, tiempos y ejemplos visuales. `--originales` y `--salida` permiten cambiar las carpetas de entrada y salida. El análisis de la ejecución está en [docs/proyecto.md](docs/proyecto.md).

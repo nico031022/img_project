@@ -91,16 +91,15 @@ def refinar_orden(orden, horizontal, vertical, destino_ancla):
     return np.array(piezas, dtype=orden.dtype).reshape(orden.shape), aceptados
 
 
-def reconstruir(mosaico, filas, columnas, ancla, *, costo="lab", intercambios=True):
-    """Recibe un mosaico RGB uint8 y un ancla ((rs, cs), (rt, ct)) desde 1."""
-    inicio = perf_counter()
-    if costo not in COSTOS_VALIDOS:
-        raise ValueError("El costo debe ser 'lab' o 'mse'")
-    if mosaico.ndim != 3 or mosaico.shape[2] != 3 or mosaico.dtype != np.uint8:
-        raise ValueError("El mosaico debe ser una imagen RGB de 8 bits")
-    for cantidad in (filas, columnas):
-        if not randomizador.MIN_FILAS_COLUMNAS <= cantidad <= randomizador.MAX_FILAS_COLUMNAS:
-            raise ValueError("Las filas y columnas deben estar entre 4 y 9")
+def validar_ancla(filas, columnas, ancla):
+    """Valida la grilla y devuelve la correspondencia con coordenadas desde 1."""
+    try:
+        filas, columnas = index(filas), index(columnas)
+    except TypeError as error:
+        raise ValueError("Las filas y columnas deben ser números enteros") from error
+    minimo, maximo = randomizador.MIN_FILAS_COLUMNAS, randomizador.MAX_FILAS_COLUMNAS
+    if not (minimo <= filas <= maximo and minimo <= columnas <= maximo):
+        raise ValueError(f"Las filas y columnas deben estar entre {minimo} y {maximo}")
     try:
         origen, destino = ancla
         rs, cs = map(index, origen)
@@ -109,7 +108,18 @@ def reconstruir(mosaico, filas, columnas, ancla, *, costo="lab", intercambios=Tr
         raise ValueError("El ancla debe contener dos pares de coordenadas enteras") from error
     if not (1 <= rs <= filas and 1 <= rt <= filas and 1 <= cs <= columnas and 1 <= ct <= columnas):
         raise ValueError("Las coordenadas del ancla deben estar dentro de la grilla")
-    ancla_interna = utils.ancla_a_interno(((rs, cs), (rt, ct)))
+    return (rs, cs), (rt, ct)
+
+
+def reconstruir(mosaico, filas, columnas, ancla, *, costo="lab", intercambios=True):
+    """Recibe un mosaico RGB uint8 y un ancla ((rs, cs), (rt, ct)) desde 1."""
+    inicio = perf_counter()
+    if costo not in COSTOS_VALIDOS:
+        raise ValueError("El costo debe ser 'lab' o 'mse'")
+    if mosaico.ndim != 3 or mosaico.shape[2] != 3 or mosaico.dtype != np.uint8:
+        raise ValueError("El mosaico debe ser una imagen RGB de 8 bits")
+    ancla = validar_ancla(filas, columnas, ancla)
+    ancla_interna = utils.ancla_a_interno(ancla)
 
     alto_celda, ancho_celda = interleave.calcular_tamano_celda(mosaico, filas, columnas)
     if min(alto_celda, ancho_celda) < randomizador.MIN_TAMANO_PARCHE:
@@ -141,7 +151,7 @@ def reconstruir(mosaico, filas, columnas, ancla, *, costo="lab", intercambios=Tr
         "interleave_estimado": d,
         "diagnosticos": {
             "metodo": f"{costo}_bordes_crecimiento_por_margen" + ("_con_intercambios" if intercambios else ""),
-            "ancla": ((rs, cs), (rt, ct)),
+            "ancla": ancla,
             "porcentaje_ceros": porcentajes,
             "costo_inicial": costo_inicial,
             "costo_final": costo_final,

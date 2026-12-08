@@ -1,7 +1,6 @@
 """Punto de entrada reproducible para ensamblar un mosaico."""
 
 import argparse
-import json
 from pathlib import Path
 
 from mosaico import ensamblador, utils
@@ -27,9 +26,7 @@ def main():
         if argumentos.metadatos:
             if any(valor is not None for valor in manuales):
                 parser.error("Usa --metadatos o las tres opciones --filas, --columnas y --ancla")
-            with argumentos.metadatos.open(encoding="utf-8") as archivo:
-                caso = json.load(archivo)
-            filas, columnas, ancla = caso["filas"], caso["columnas"], caso["ancla"]
+            filas, columnas, ancla = utils.leer_metadatos_caso(argumentos.metadatos)
         else:
             if any(valor is None for valor in manuales):
                 parser.error("Indica --metadatos o las tres opciones --filas, --columnas y --ancla")
