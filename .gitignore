@@ -15,7 +15,6 @@ Thumbs.db
 .DS_Store
 
 # datos generados (se pueden volver a generar con la semilla)
-data/casos/*
 !data/casos/.gitkeep
 data/gt/*
 !data/gt/.gitkeep
