@@ -211,7 +211,7 @@ resumen.csv          promedios globales y por d, grilla, imagen y semilla
 omitidos.csv         configuraciones que se saltaron
 configuracion.json   parámetros y versiones usadas
 comparacion.png      comparación global de las cuatro variantes
-sensibilidad.png     resultados según d y según la grilla
+sensibilidad.png     resultados según d y según la grilla, y vecino verdadero en primer lugar
 tiempos.png          tiempos del ensamblador
 ejemplos.png         una reconstrucción exacta y un caso de falla
 ```
@@ -221,6 +221,34 @@ Para probar con cuatro imágenes que no usamos durante el desarrollo (vienen con
 ```
 python -c "from pathlib import Path; from skimage import data; from mosaico.utils import guardar_imagen; p=Path('resultados/muestras_rgb'); [guardar_imagen(p/(n+'.png'),getattr(data,n)()) for n in ('astronaut','coffee','rocket','hubble_deep_field')]"
 python experimentos.py --originales resultados/muestras_rgb --salida resultados/experimentos_muestras
+```
+
+Los resultados quedan en `resultados/experimentos_muestras/`, con los mismos archivos de arriba.
+
+### Figuras y tablas del informe
+
+Después de correr los dos comandos de `experimentos.py`, cada figura y tabla del informe final
+sale de estos archivos:
+
+| Informe | De dónde sale |
+|---|---|
+| Fig. 1 (etapas del método) | Diagrama hecho en LaTeX, no se genera con código |
+| Tabla 1 (resultados globales) | Filas `global` de `resumen.csv`, en `resultados/experimentos/` y en `resultados/experimentos_muestras/` |
+| Fig. 2 (sensibilidad) | `resultados/experimentos/sensibilidad.png` |
+| Tabla 2 (resultados por imagen) | Filas `imagen` de los mismos dos `resumen.csv`, con intercambios |
+| Fig. 3 (ejemplos) | `resultados/experimentos/ejemplos.png` (en el informe le sacamos el título y los espacios en blanco) |
+
+Los números del texto también salen de `resumen.csv` (resultados por d, por grilla y vecino en
+primer lugar) y de `casos.csv` (resultados de cada caso y tiempos). Los tiempos dependen del
+computador, así que pueden variar un poco al repetirlos.
+
+La prueba con un mosaico guardado en JPEG, que se menciona en las limitaciones del informe, se
+repite así (el d estimado sale 0, aunque el real es 5):
+
+```
+python randomizar.py data/originales/torii_gates.jpg --filas 5 --columnas 5 --interleave 5 --semilla 7
+python -c "from PIL import Image; Image.open('data/casos/torii_gates_5x5_d5_s7.png').save('data/casos/torii_jpeg.jpg', quality=92)"
+python ensamblar.py data/casos/torii_jpeg.jpg --metadatos data/casos/torii_gates_5x5_d5_s7.json
 ```
 
 ## Estructura del repositorio
